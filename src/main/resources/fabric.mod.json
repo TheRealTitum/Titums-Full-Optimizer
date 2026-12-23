@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "tfo",
+  "version": "${version}",
+  "name": "Titum's Full Optimizer",
+  "description": "A modular client-side performance optimization mod.",
+  "authors": ["TheRealTitum"],
+  "contact": {
+    "sources": "https://github.com/TheRealTitum/Titums-Full-Optimizer"
+  },
+  "environment": "client",
+  "entrypoints": {
+    "main": ["dev.titum.tfo.TfoMod"],
+    "client": ["dev.titum.tfo.client.TfoClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
