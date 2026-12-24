@@ -136,13 +136,15 @@ public final class TfoRuntimeDiagnostics {
     }
 
     public static String gpuSummary() {
-        if (!Double.isFinite(gpuUtilization)) return "GPU utilization: unavailable on this runtime/backend";
+        if (!Double.isFinite(gpuUtilization)) {
+            return String.format(Locale.ROOT, "Measured FPS %.1f | GPU utilization unavailable", measuredFps);
+        }
         return String.format(Locale.ROOT, "Measured FPS %.1f | GPU utilization %.1f%%", measuredFps, gpuUtilization * 100.0);
     }
 
     public static void appendReport(StringBuilder report) {
         report.append("\n[Frame / Render]\n");
-        report.append("FPS snapshot: ").append(fps).append('\n');
+        report.append(String.format(Locale.ROOT, "Measured FPS (frame intervals): %.1f\\n", measuredFps));
         report.append(frameSummary()).append('\n');
         report.append("\n[Runtime / Memory]\n");
         report.append(runtimeSummary()).append('\n');
