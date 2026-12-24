@@ -342,9 +342,12 @@ public final class TfoConfigScreen extends Screen {
                 return true;
             }
 
-            if (selectedTab == 1 && x >= mainLeft() + 12 && x <= left + panelWidth() - 12
-                    && y >= footerTop && y <= footerTop + 24) {
+            // Keep the copy hitbox larger than the visible button so touch input
+            // on Android/launchers cannot miss it due to scaled coordinates.
+            if (selectedTab == 1 && x >= mainLeft() - 4 && x <= left + panelWidth() + 4
+                    && y >= footerTop - 6 && y <= top + panelHeight()) {
                 Minecraft.getInstance().keyboardHandler.setClipboard(TfoDiagnostics.createClipboardReport());
+                draggingContent = false;
                 return true;
             }
 
