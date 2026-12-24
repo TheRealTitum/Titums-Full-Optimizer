@@ -144,7 +144,7 @@ public final class TfoRuntimeDiagnostics {
 
     public static void appendReport(StringBuilder report) {
         report.append("\n[Frame / Render]\n");
-        report.append(String.format(Locale.ROOT, "Measured FPS (frame intervals): %.1f\\n", measuredFps));
+        report.append(String.format(Locale.ROOT, "Measured FPS (frame intervals): %.1f", measuredFps)).append('\n');
         report.append(frameSummary()).append('\n');
         report.append("\n[Runtime / Memory]\n");
         report.append(runtimeSummary()).append('\n');
