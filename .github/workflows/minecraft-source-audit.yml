@@ -1,0 +1,143 @@
+name: Minecraft 26.3 source audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/minecraft-source-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  decompile-and-index:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout TFO
+        uses: actions/checkout@v6
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v5
+        with:
+          java-version: "25"
+          distribution: microsoft
+
+      - name: Checkout source generator
+        uses: actions/checkout@v6
+        with:
+          repository: Bram1903/MinecraftSourcesGenerator
+          ref: main
+          path: source-generator
+
+      - name: Generate local Minecraft 26.3 sources
+        working-directory: source-generator
+        run: ./gradlew --no-daemon generateVersion -Pmc=26.3 -Peula=true -Pjobs=2 -PvfThreads=2 -PmaxHeap=6g
+
+      - name: Build source index without exporting Minecraft code
+        shell: bash
+        run: |
+          mkdir -p audit-report
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, json, collections
+
+          root = Path("source-generator/sources/26.3")
+          if not root.is_dir():
+              raise SystemExit("Expected generated sources at source-generator/sources/26.3")
+
+          java_files = sorted(root.rglob("*.java"))
+          package_counts = collections.Counter()
+          method_rows = []
+          class_rows = []
+          call_terms = re.compile(r"\b(getBlockState|setBlock|setBlockState|getChunk|getChunkNow|getChunkForLighting|getBiome|getHeight|getBaseHeight|fillFromNoise|buildSurface|applyCarvers|createStructures|populateNoise|sample|compute|calculate|schedule|submit|execute|enqueue|lock|unlock|synchronized|random|nextInt|nextFloat|newInstance|allocate|addFreshEntity|tick|render|compile|build|updateSection|updateLight|checkBlock|propagateLight)\s*\(")
+          hot_path = re.compile(r"(chunk|level|world|noise|biome|light|block|entity|render|section|structure|carver|aquifer|heightmap)", re.I)
+
+          def clean(s):
+              s = re.sub(r"/\*.*?\*/", " ", s, flags=re.S)
+              s = re.sub(r"//[^\n]*", " ", s)
+              s = re.sub(r'"(?:\\.|[^"\\])*"', '""', s)
+              s = re.sub(r"'(?:\\.|[^'\\])*'", "''", s)
+              return s
+
+          decl = re.compile(
+              r"(?m)^\s*(?:(?:public|protected|private|static|final|synchronized|native|abstract|default|strictfp|\s)+)"
+              r"[\w.$<>?, \[\]@]+?\s+(\w+)\s*\([^;{}]*\)\s*(?:throws\s+[\w., ]+)?\s*\{"
+          )
+
+          for path in java_files:
+              rel = path.relative_to(root).as_posix()
+              package = rel.rsplit("/", 1)[0] if "/" in rel else "(default)"
+              package_counts[package.split("/")[0]] += 1
+              text = path.read_text(encoding="utf-8", errors="replace")
+              class_names = re.findall(r"\b(?:class|interface|enum|record)\s+(\w+)", text)
+              if class_names:
+                  class_rows.append({"file": rel, "types": class_names[:8]})
+              if not hot_path.search(rel):
+                  continue
+              src = clean(text)
+              for match in decl.finditer(src):
+                  name = match.group(1)
+                  start = match.end() - 1
+                  depth, end = 0, start
+                  for i in range(start, len(src)):
+                      if src[i] == "{": depth += 1
+                      elif src[i] == "}":
+                          depth -= 1
+                          if depth == 0:
+                              end = i + 1
+                              break
+                  body = src[start:end]
+                  calls = collections.Counter(call_terms.findall(body))
+                  loops = len(re.findall(r"\b(for|while|do)\b", body))
+                  branches = len(re.findall(r"\b(if|switch|case|catch)\b", body))
+                  allocations = len(re.findall(r"\bnew\s+[\w.$<>\[\]]+", body))
+                  streams = len(re.findall(r"\.(stream|parallelStream|map|flatMap|filter|collect)\s*\(", body))
+                  score = loops * 3 + branches + allocations * 2 + sum(calls.values())
+                  if score or hot_path.search(name):
+                      method_rows.append({
+                          "file": rel, "method": name, "approx_lines": body.count("\n") + 1,
+                          "loops": loops, "branches": branches, "allocations": allocations,
+                          "stream_calls": streams, "candidate_score": score,
+                          "calls": dict(calls.most_common(12))
+                      })
+
+          method_rows.sort(key=lambda x: (x["candidate_score"], x["approx_lines"]), reverse=True)
+          report = {
+              "minecraft_version": "26.3",
+              "generator": "Bram1903/MinecraftSourcesGenerator",
+              "source_files_scanned": len(java_files),
+              "top_level_package_file_counts": dict(package_counts.most_common()),
+              "types_indexed": len(class_rows),
+              "methods_indexed_in_hot_path_packages": len(method_rows),
+              "candidate_method_index": method_rows[:250],
+              "class_index_sample": class_rows[:500],
+              "limitations": [
+                  "This is a static structural index, not a proof that a method is a runtime bottleneck.",
+                  "Method parsing is heuristic and may miss unusual Java declarations.",
+                  "No decompiled Minecraft source files are included in this report."
+              ]
+          }
+          Path("audit-report/minecraft-26.3-source-index.json").write_text(
+              json.dumps(report, indent=2), encoding="utf-8"
+          )
+          print("SOURCE_AUDIT_SUMMARY " + json.dumps({
+              "version": report["minecraft_version"],
+              "java_files": report["source_files_scanned"],
+              "types": report["types_indexed"],
+              "indexed_methods": report["methods_indexed_in_hot_path_packages"],
+              "top_candidates": [
+                  {"file": x["file"], "method": x["method"], "score": x["candidate_score"]}
+                  for x in method_rows[:20]
+              ]
+          }))
+          PY
+
+      - name: Upload structural audit report only
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minecraft-26.3-source-index
+          path: audit-report/minecraft-26.3-source-index.json
+          if-no-files-found: error
+          retention-days: 1
