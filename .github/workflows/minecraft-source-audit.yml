@@ -50,7 +50,8 @@ jobs:
           targets = {
               # Terrain density and noise evaluation
               "NoiseBasedChunkGenerator", "NoiseChunk", "NoiseRouter", "NoiseRouterData",
-              "NoiseSettings", "DensityFunction", "DensityFunctions", "RandomState",
+              "NoiseSettings", "DensityFunction", "DensityFunctions", "DensityFunctionCompiler",
+              "SimpleDensityFunction", "BlendDensityFunction", "FindTopSurfaceFunction", "RandomState",
               "Aquifer", "Blender", "Climate", "BiomeManager", "MultiNoiseBiomeSource",
               # Surface, carving, structures, and feature placement
               "ChunkGenerator", "SurfaceSystem", "SurfaceRules", "WorldGenRegion",
