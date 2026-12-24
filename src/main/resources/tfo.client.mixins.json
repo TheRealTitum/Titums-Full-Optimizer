@@ -4,6 +4,7 @@
   "package": "dev.titum.tfo.mixin.client",
   "client": [
     "NoiseBasedChunkGeneratorMixin",
+    "DensitySamplerBoundMixin",
     "LevelSliceMixin",
     "ChunkBuilderMeshingTaskMixin",
     "RenderSectionManagerMixin"
