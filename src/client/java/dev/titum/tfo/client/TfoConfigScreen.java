@@ -16,6 +16,7 @@ public final class TfoConfigScreen extends Screen {
     private static final int FOOTER_HEIGHT = 34;
 
     private double scrollOffset;
+    private boolean draggingContent;
 
     public TfoConfigScreen() {
         super(Component.literal("Titum's Full Optimizer"));
@@ -166,6 +167,25 @@ public final class TfoConfigScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        if (draggingContent && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            // Move the content with the finger: dragging upward reveals lower entries.
+            scrollOffset = Math.max(0, Math.min(maxScroll(), scrollOffset - deltaY));
+            return true;
+        }
+        return super.mouseDragged(event, deltaX, deltaY);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && draggingContent) {
+            draggingContent = false;
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
+    @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             int left = (width - PANEL_WIDTH) / 2;
@@ -188,6 +208,13 @@ public final class TfoConfigScreen extends Screen {
             if (x >= left + 12 && x <= left + PANEL_WIDTH - 12
                     && y >= footerTop && y <= footerTop + 24) {
                 Minecraft.getInstance().keyboardHandler.setClipboard(TfoDiagnostics.createClipboardReport());
+                return true;
+            }
+
+            // Capture a finger/mouse drag only inside the scrollable content viewport.
+            if (x >= left + 4 && x <= left + PANEL_WIDTH - 4
+                    && y >= top + 58 && y <= footerTop) {
+                draggingContent = true;
                 return true;
             }
         }
