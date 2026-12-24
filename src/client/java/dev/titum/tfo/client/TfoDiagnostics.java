@@ -74,6 +74,7 @@ public final class TfoDiagnostics {
         if (++sodiumRefreshTicks >= 20) {
             sodiumRefreshTicks = 0;
             refreshSodiumSnapshot();
+            TfoRuntimeDiagnostics.sampleRuntime();
         }
     }
 
@@ -271,6 +272,7 @@ public final class TfoDiagnostics {
         report.append(sodiumSliceCopySummary()).append('\n');
         report.append(sodiumMeshSummary()).append('\n');
         report.append(sodiumResultProcessingSummary()).append('\n');
+        TfoRuntimeDiagnostics.appendReport(report);
         return report.toString();
     }
 
@@ -308,6 +310,7 @@ public final class TfoDiagnostics {
         SODIUM_SLICE_COPY.reset();
         SODIUM_MESH.reset();
         SODIUM_RESULT_PROCESSING.reset();
+        TfoRuntimeDiagnostics.reset();
         SODIUM_PREPARE_START.remove();
         SODIUM_SLICE_COPY_START.remove();
         SODIUM_MESH_START.remove();
