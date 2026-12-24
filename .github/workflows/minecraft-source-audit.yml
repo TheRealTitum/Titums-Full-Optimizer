@@ -48,14 +48,31 @@ jobs:
               raise SystemExit("Generated Minecraft 26.3 source directory not found")
 
           targets = {
-              "NoiseBasedChunkGenerator", "NoiseChunk", "ChunkGenerator",
-              "FeatureSorter", "ChunkMap", "ChunkStatus", "ChunkTaskScheduler",
-              "ChunkTaskPriorityQueueSorter", "ChunkTaskDispatcher", "DistanceManager",
-              "ChunkAccess", "ChunkSerializer", "SerializableChunkData",
-              "LevelLightEngine", "ThreadedLevelLightEngine", "LightingProvider",
-              "SectionCompiler", "LevelRenderer", "RenderSection",
-              "Entity", "LivingEntity", "Mob", "BlockEntity", "ServerChunkCache",
-              "ServerLevel", "Level", "NaturalSpawner", "PoiManager"
+              # Terrain density and noise evaluation
+              "NoiseBasedChunkGenerator", "NoiseChunk", "NoiseRouter", "NoiseRouterData",
+              "NoiseSettings", "DensityFunction", "DensityFunctions", "RandomState",
+              "Aquifer", "Blender", "Climate", "BiomeManager", "MultiNoiseBiomeSource",
+              # Surface, carving, structures, and feature placement
+              "ChunkGenerator", "SurfaceSystem", "SurfaceRules", "WorldGenRegion",
+              "CarvingContext", "StructureManager", "FeatureSorter", "PlacedFeature",
+              "ConfiguredFeature",
+              # Chunk storage, palettes, and serialization
+              "ChunkAccess", "LevelChunkSection", "PalettedContainer", "ChunkStatus",
+              "SerializableChunkData", "ChunkSerializer", "BlockPos",
+              # Chunk scheduling, tickets, and async execution
+              "ChunkMap", "ChunkHolder", "ServerChunkCache", "DistanceManager",
+              "TicketStorage", "ChunkTaskDispatcher", "ChunkTaskPriorityQueue",
+              "ChunkTaskPriorityQueueSorter", "ChunkTaskScheduler",
+              "ThrottlingChunkTaskDispatcher", "PriorityConsecutiveExecutor",
+              "ConsecutiveExecutor", "ProcessorMailbox", "BlockableEventLoop",
+              "ReentrantBlockableEventLoop",
+              # Lighting
+              "LevelLightEngine", "ThreadedLevelLightEngine", "BlockLightEngine",
+              "SkyLightEngine", "LightingProvider",
+              # Rendering and game ticks
+              "SectionCompiler", "LevelRenderer", "RenderSection", "Entity",
+              "LivingEntity", "Mob", "BlockEntity", "EntitySectionStorage",
+              "EntityTickList", "ServerLevel", "Level", "NaturalSpawner", "PoiManager"
           }
           files = sorted(root.rglob("*.java"))
           target_files, related_files = [], []
@@ -92,7 +109,7 @@ jobs:
               if stem in targets:
                   target_files.append((p, rel))
               elif any(t.lower() in stem.lower() for t in
-                       ("chunkserializer","priorityqueue","chunkscheduler","rendersection","lightingprovider","chunktask")):
+                       ("chunkserializer","priorityqueue","chunkscheduler","rendersection","lightingprovider","chunktask","densityfunction","noiserouter","aquifer","surface","palette","consecutiveexecutor","mailbox","chunkholder","ticketstorage","blocklight","skylight","worldgenregion")):
                   related_files.append(rel)
 
           class_rows, all_methods = [], []
