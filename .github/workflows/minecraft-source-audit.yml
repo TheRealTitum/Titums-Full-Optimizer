@@ -35,7 +35,7 @@ jobs:
         working-directory: source-generator
         run: ./gradlew --no-daemon generateVersion -Pmc=26.3 -Peula=true -Pjobs=2 -PvfThreads=2 -PmaxHeap=6g
 
-      - name: Build source index without exporting Minecraft code
+      - name: Build targeted structural audit without exporting Minecraft code
         shell: bash
         run: |
           mkdir -p audit-report
@@ -47,89 +47,133 @@ jobs:
           if not root.is_dir():
               raise SystemExit("Expected generated sources at source-generator/sources/26.3")
 
+          # These are investigation targets, not claims that every class is a bottleneck.
+          targets = {
+              "NoiseBasedChunkGenerator", "NoiseChunk", "ChunkGenerator",
+              "FeatureSorter", "ChunkMap", "ChunkStatus", "ChunkTaskScheduler",
+              "ChunkTaskPriorityQueueSorter", "ChunkTaskDispatcher", "DistanceManager",
+              "ChunkAccess", "ChunkSerializer", "SerializableChunkData",
+              "LevelLightEngine", "ThreadedLevelLightEngine", "LightingProvider",
+              "SectionCompiler", "LevelRenderer", "RenderSection",
+              "Entity", "LivingEntity", "Mob", "BlockEntity", "ServerChunkCache",
+              "ServerLevel", "Level", "NaturalSpawner", "PoiManager"
+          }
           java_files = sorted(root.rglob("*.java"))
           package_counts = collections.Counter()
           method_rows = []
-          class_rows = []
-          call_terms = re.compile(r"\b(getBlockState|setBlock|setBlockState|getChunk|getChunkNow|getChunkForLighting|getBiome|getHeight|getBaseHeight|fillFromNoise|buildSurface|applyCarvers|createStructures|populateNoise|sample|compute|calculate|schedule|submit|execute|enqueue|lock|unlock|synchronized|random|nextInt|nextFloat|newInstance|allocate|addFreshEntity|tick|render|compile|build|updateSection|updateLight|checkBlock|propagateLight)\s*\(")
-          hot_path = re.compile(r"(chunk|level|world|noise|biome|light|block|entity|render|section|structure|carver|aquifer|heightmap)", re.I)
-
-          def clean(s):
-              s = re.sub(r"/\*.*?\*/", " ", s, flags=re.S)
-              s = re.sub(r"//[^\n]*", " ", s)
-              s = re.sub(r'"(?:\\.|[^"\\])*"', '""', s)
-              s = re.sub(r"'(?:\\.|[^'\\])*'", "''", s)
-              return s
-
-          decl = re.compile(
-              r"(?m)^\s*(?:(?:public|protected|private|static|final|synchronized|native|abstract|default|strictfp|\s)+)"
-              r"[\w.$<>?, \[\]@]+?\s+(\w+)\s*\([^;{}]*\)\s*(?:throws\s+[\w., ]+)?\s*\{"
+          targeted_classes = []
+          call_terms = re.compile(
+              r"\\b(getBlockState|setBlock|getChunk|getChunkNow|getChunkForLighting|"
+              r"getBiome|getHeight|getBaseHeight|fillFromNoise|buildSurface|applyCarvers|"
+              r"createStructures|populateNoise|sample|compute|calculate|schedule|submit|"
+              r"execute|enqueue|lock|unlock|synchronized|random|nextInt|nextFloat|"
+              r"addFreshEntity|tick|render|compile|build|updateSection|updateLight|"
+              r"checkBlock|propagateLight|findClosestMapStructure|forEachBlock|"
+              r"iterateEntities|collect|stream|parallelStream)\\s*\\("
           )
 
-          for path in java_files:
-              rel = path.relative_to(root).as_posix()
-              package = rel.rsplit("/", 1)[0] if "/" in rel else "(default)"
-              package_counts[package.split("/")[0]] += 1
-              text = path.read_text(encoding="utf-8", errors="replace")
-              class_names = re.findall(r"\b(?:class|interface|enum|record)\s+(\w+)", text)
-              if class_names:
-                  class_rows.append({"file": rel, "types": class_names[:8]})
-              if not hot_path.search(rel):
+          def strip_comments_and_literals(source):
+              source = re.sub(r"/\\*.*?\\*/", " ", source, flags=re.S)
+              source = re.sub(r"//[^\\n]*", " ", source)
+              source = re.sub(r'"(?:\\\\.|[^"\\\\])*"', '""', source)
+              source = re.sub(r"'(?:\\\\.|[^'\\\\])*'", "''", source)
+              return source
+
+          # Heuristic declaration matcher. Every targeted file is reported even if
+          # a declaration is missed; the limitations are recorded in the report.
+          declaration = re.compile(
+              r"(?m)^\\s*(?:(?:public|protected|private|static|final|synchronized|"
+              r"native|abstract|default|strictfp|\\s)+)"
+              r"[\\w.$<>?, \\[\\]@]+?\\s+(\\w+)\\s*\\([^;{}]*\\)"
+              r"\\s*(?:throws\\s+[\\w., ]+)?\\s*\\{"
+          )
+
+          for file in java_files:
+              rel = file.relative_to(root).as_posix()
+              package_counts[rel.split("/", 1)[0] if "/" in rel else "(default)"] += 1
+              if file.stem not in targets:
                   continue
-              src = clean(text)
-              for match in decl.finditer(src):
+
+              raw = file.read_text(encoding="utf-8", errors="replace")
+              src = strip_comments_and_literals(raw)
+              methods = []
+              for match in declaration.finditer(src):
                   name = match.group(1)
-                  start = match.end() - 1
-                  depth, end = 0, start
-                  for i in range(start, len(src)):
-                      if src[i] == "{": depth += 1
-                      elif src[i] == "}":
+                  opening = match.end() - 1
+                  depth, closing = 0, None
+                  for pos in range(opening, len(src)):
+                      if src[pos] == "{":
+                          depth += 1
+                      elif src[pos] == "}":
                           depth -= 1
                           if depth == 0:
-                              end = i + 1
+                              closing = pos + 1
                               break
-                  body = src[start:end]
+                  if closing is None:
+                      continue
+                  body = src[opening:closing]
                   calls = collections.Counter(call_terms.findall(body))
-                  loops = len(re.findall(r"\b(for|while|do)\b", body))
-                  branches = len(re.findall(r"\b(if|switch|case|catch)\b", body))
-                  allocations = len(re.findall(r"\bnew\s+[\w.$<>\[\]]+", body))
-                  streams = len(re.findall(r"\.(stream|parallelStream|map|flatMap|filter|collect)\s*\(", body))
-                  score = loops * 3 + branches + allocations * 2 + sum(calls.values())
-                  if score or hot_path.search(name):
-                      method_rows.append({
-                          "file": rel, "method": name, "approx_lines": body.count("\n") + 1,
-                          "loops": loops, "branches": branches, "allocations": allocations,
-                          "stream_calls": streams, "candidate_score": score,
-                          "calls": dict(calls.most_common(12))
-                      })
+                  loops = len(re.findall(r"\\b(for|while|do)\\b", body))
+                  branches = len(re.findall(r"\\b(if|switch|case|catch)\\b", body))
+                  allocations = len(re.findall(r"\\bnew\\s+[\\w.$<>\\[\\]]+", body))
+                  streams = len(re.findall(r"\\.(stream|parallelStream|map|flatMap|filter|collect)\\s*\\(", body))
+                  methods.append({
+                      "method": name,
+                      "approx_lines": body.count("\\n") + 1,
+                      "loops": loops,
+                      "branches": branches,
+                      "allocations": allocations,
+                      "stream_calls": streams,
+                      "candidate_score": loops * 3 + branches + allocations * 2 + sum(calls.values()),
+                      "calls": dict(calls.most_common(16))
+                  })
 
-          method_rows.sort(key=lambda x: (x["candidate_score"], x["approx_lines"]), reverse=True)
+              methods.sort(key=lambda item: (item["candidate_score"], item["approx_lines"]), reverse=True)
+              targeted_classes.append({
+                  "file": rel,
+                  "class_name": file.stem,
+                  "methods_detected": len(methods),
+                  "methods": methods
+              })
+              method_rows.extend(
+                  {"file": rel, **method} for method in methods
+              )
+
+          targeted_classes.sort(key=lambda item: item["class_name"])
+          method_rows.sort(key=lambda item: (item["candidate_score"], item["approx_lines"]), reverse=True)
+          found = {item["class_name"] for item in targeted_classes}
           report = {
               "minecraft_version": "26.3",
               "generator": "Bram1903/MinecraftSourcesGenerator",
               "source_files_scanned": len(java_files),
               "top_level_package_file_counts": dict(package_counts.most_common()),
-              "types_indexed": len(class_rows),
-              "methods_indexed_in_hot_path_packages": len(method_rows),
-              "candidate_method_index": method_rows[:250],
-              "class_index_sample": class_rows[:500],
+              "target_classes_requested": sorted(targets),
+              "target_classes_found": sorted(found),
+              "target_classes_missing": sorted(targets - found),
+              "targeted_class_count": len(targeted_classes),
+              "targeted_method_count": len(method_rows),
+              "targeted_class_method_inventory": targeted_classes,
+              "top_targeted_method_candidates": method_rows[:300],
               "limitations": [
-                  "This is a static structural index, not a proof that a method is a runtime bottleneck.",
-                  "Method parsing is heuristic and may miss unusual Java declarations.",
-                  "No decompiled Minecraft source files are included in this report."
+                  "Static source structure is a lead for investigation, not proof of runtime cost.",
+                  "Method declaration parsing is heuristic; unusual Java declarations may be missed.",
+                  "Loop, branch, allocation and call counts are approximate lexical metrics.",
+                  "No decompiled Minecraft source text or code snippets are included in this report.",
+                  "A candidate score is not a benchmark and must be validated against runtime profiling."
               ]
           }
-          Path("audit-report/minecraft-26.3-source-index.json").write_text(
+          Path("audit-report/minecraft-26.3-targeted-audit.json").write_text(
               json.dumps(report, indent=2), encoding="utf-8"
           )
-          print("SOURCE_AUDIT_SUMMARY " + json.dumps({
+          print("TARGETED_AUDIT_SUMMARY " + json.dumps({
               "version": report["minecraft_version"],
               "java_files": report["source_files_scanned"],
-              "types": report["types_indexed"],
-              "indexed_methods": report["methods_indexed_in_hot_path_packages"],
+              "target_classes_found": report["target_classes_found"],
+              "target_classes_missing": report["target_classes_missing"],
+              "targeted_methods": report["targeted_method_count"],
               "top_candidates": [
-                  {"file": x["file"], "method": x["method"], "score": x["candidate_score"]}
-                  for x in method_rows[:20]
+                  {"file": item["file"], "method": item["method"], "score": item["candidate_score"]}
+                  for item in method_rows[:30]
               ]
           }))
           PY
@@ -137,7 +181,7 @@ jobs:
       - name: Upload structural audit report only
         uses: actions/upload-artifact@v4
         with:
-          name: Minecraft-26.3-source-index
-          path: audit-report/minecraft-26.3-source-index.json
+          name: Minecraft-26.3-targeted-audit
+          path: audit-report/minecraft-26.3-targeted-audit.json
           if-no-files-found: error
           retention-days: 1
