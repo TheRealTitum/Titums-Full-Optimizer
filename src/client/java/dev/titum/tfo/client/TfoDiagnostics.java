@@ -3,6 +3,7 @@ package dev.titum.tfo.client;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.lang.reflect.Method;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -201,6 +202,39 @@ public final class TfoDiagnostics {
 
     public static String sodiumStatus() {
         return sodiumStatus;
+    }
+
+    public static String createClipboardReport() {
+        StringBuilder report = new StringBuilder(512);
+        report.append("Titum's Full Optimizer - Diagnostics\n");
+        report.append("Captured: ").append(Instant.now()).append('\n');
+        report.append("Diagnostics enabled: ").append(TfoConfig.diagnosticsEnabled()).append("\n\n");
+
+        report.append("[Client Tick]\n");
+        appendTickMetrics(report, lastTickMillis(), averageTickMillis(), maxTickMillis(), sampleCount);
+
+        report.append("\n[Integrated Server Tick]\n");
+        appendTickMetrics(report, lastServerTickMillis(), averageServerTickMillis(),
+                maxServerTickMillis(), serverSampleCount);
+
+        report.append("\n[Sodium Chunk Builder]\n");
+        report.append(sodiumBuilderSummary).append('\n');
+        report.append("\n[Sodium Tasks]\n");
+        report.append(sodiumTasksSummary.isBlank() ? "No task metrics available" : sodiumTasksSummary).append('\n');
+        report.append("\n[Sodium Status]\n");
+        report.append(sodiumStatus).append('\n');
+        return report.toString();
+    }
+
+    private static void appendTickMetrics(StringBuilder report, double last, double average,
+                                          double max, long samples) {
+        if (samples == 0L) {
+            report.append("No samples collected\n");
+            return;
+        }
+        report.append(String.format(Locale.ROOT,
+                "Last: %.2f ms\nAverage: %.2f ms\nMax: %.2f ms\nSamples: %d\n",
+                last, average, max, samples));
     }
 
     public static void reset() {
