@@ -12,7 +12,7 @@ public final class TfoConfigScreen extends Screen {
     private static final int SIDEBAR_WIDTH = 112;
     private static final int PREFERRED_PANEL_HEIGHT = 430;
     private static final int FOOTER_HEIGHT = 36;
-    private static final int DIAGNOSTICS_CONTENT_HEIGHT = 520;
+    private static final int DIAGNOSTICS_CONTENT_HEIGHT = 620;
 
     private static final int GOLD = 0xFFE0B45B;
     private static final int GOLD_BRIGHT = 0xFFFFD783;
@@ -280,6 +280,14 @@ public final class TfoConfigScreen extends Screen {
         drawContentText(graphics, font, TfoDiagnostics.sodiumResultProcessingSummary(), 478, MUTED, false);
         drawContentText(graphics, font, "Percentiles use 1 ms histogram buckets; no samples means no work was measured.",
                 500, MUTED, false);
+
+        drawSection(graphics, font, "FRAME / RENDER", 526);
+        drawContentText(graphics, font, TfoRuntimeDiagnostics.frameSummary(), 546, WHITE, false);
+        drawContentText(graphics, font, TfoRuntimeDiagnostics.gpuSummary(), 562, MUTED, false);
+
+        drawSection(graphics, font, "RUNTIME / MEMORY", 590);
+        drawContentText(graphics, font, TfoRuntimeDiagnostics.runtimeSummary(), 610, WHITE, false);
+        drawContentText(graphics, font, TfoRuntimeDiagnostics.gcSummary(), 626, MUTED, false);
     }
 
     @Override
