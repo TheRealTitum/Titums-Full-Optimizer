@@ -63,29 +63,29 @@ jobs:
           method_rows = []
           targeted_classes = []
           call_terms = re.compile(
-              r"\\b(getBlockState|setBlock|getChunk|getChunkNow|getChunkForLighting|"
+              r"\b(getBlockState|setBlock|getChunk|getChunkNow|getChunkForLighting|"
               r"getBiome|getHeight|getBaseHeight|fillFromNoise|buildSurface|applyCarvers|"
               r"createStructures|populateNoise|sample|compute|calculate|schedule|submit|"
               r"execute|enqueue|lock|unlock|synchronized|random|nextInt|nextFloat|"
               r"addFreshEntity|tick|render|compile|build|updateSection|updateLight|"
               r"checkBlock|propagateLight|findClosestMapStructure|forEachBlock|"
-              r"iterateEntities|collect|stream|parallelStream)\\s*\\("
+              r"iterateEntities|collect|stream|parallelStream)\s*\("
           )
 
           def strip_comments_and_literals(source):
-              source = re.sub(r"/\\*.*?\\*/", " ", source, flags=re.S)
-              source = re.sub(r"//[^\\n]*", " ", source)
-              source = re.sub(r'"(?:\\\\.|[^"\\\\])*"', '""', source)
-              source = re.sub(r"'(?:\\\\.|[^'\\\\])*'", "''", source)
+              source = re.sub(r"/\*.*?\*/", " ", source, flags=re.S)
+              source = re.sub(r"//[^\n]*", " ", source)
+              source = re.sub(r'"(?:\\.|[^"\\])*"', '""', source)
+              source = re.sub(r"'(?:\\.|[^'\\])*'", "''", source)
               return source
 
           # Heuristic declaration matcher. Every targeted file is reported even if
           # a declaration is missed; the limitations are recorded in the report.
           declaration = re.compile(
-              r"(?m)^\\s*(?:(?:public|protected|private|static|final|synchronized|"
-              r"native|abstract|default|strictfp|\\s)+)"
-              r"[\\w.$<>?, \\[\\]@]+?\\s+(\\w+)\\s*\\([^;{}]*\\)"
-              r"\\s*(?:throws\\s+[\\w., ]+)?\\s*\\{"
+              r"(?m)^\s*(?:(?:public|protected|private|static|final|synchronized|"
+              r"native|abstract|default|strictfp|\s)+)"
+              r"[\w.$<>?, \[\]@]+?\s+(\w+)\s*\([^;{}]*\)"
+              r"\s*(?:throws\s+[\w., ]+)?\s*\{"
           )
 
           for file in java_files:
@@ -113,13 +113,13 @@ jobs:
                       continue
                   body = src[opening:closing]
                   calls = collections.Counter(call_terms.findall(body))
-                  loops = len(re.findall(r"\\b(for|while|do)\\b", body))
-                  branches = len(re.findall(r"\\b(if|switch|case|catch)\\b", body))
-                  allocations = len(re.findall(r"\\bnew\\s+[\\w.$<>\\[\\]]+", body))
-                  streams = len(re.findall(r"\\.(stream|parallelStream|map|flatMap|filter|collect)\\s*\\(", body))
+                  loops = len(re.findall(r"\b(for|while|do)\b", body))
+                  branches = len(re.findall(r"\b(if|switch|case|catch)\b", body))
+                  allocations = len(re.findall(r"\bnew\s+[\w.$<>\[\]]+", body))
+                  streams = len(re.findall(r"\.(stream|parallelStream|map|flatMap|filter|collect)\s*\(", body))
                   methods.append({
                       "method": name,
-                      "approx_lines": body.count("\\n") + 1,
+                      "approx_lines": body.count("\n") + 1,
                       "loops": loops,
                       "branches": branches,
                       "allocations": allocations,
