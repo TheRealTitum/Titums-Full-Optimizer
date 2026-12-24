@@ -12,7 +12,7 @@ public final class TfoConfigScreen extends Screen {
     private static final int SIDEBAR_WIDTH = 112;
     private static final int PREFERRED_PANEL_HEIGHT = 430;
     private static final int FOOTER_HEIGHT = 36;
-    private static final int DIAGNOSTICS_CONTENT_HEIGHT = 520;
+    private static final int DIAGNOSTICS_CONTENT_HEIGHT = 620;
 
     private static final int GOLD = 0xFFE0B45B;
     private static final int GOLD_BRIGHT = 0xFFFFD783;
@@ -280,6 +280,14 @@ public final class TfoConfigScreen extends Screen {
         drawContentText(graphics, font, TfoDiagnostics.sodiumResultProcessingSummary(), 478, MUTED, false);
         drawContentText(graphics, font, "Percentiles use 1 ms histogram buckets; no samples means no work was measured.",
                 500, MUTED, false);
+
+        drawSection(graphics, font, "FRAME / RENDER", 526);
+        drawContentText(graphics, font, TfoRuntimeDiagnostics.frameSummary(), 546, WHITE, false);
+        drawContentText(graphics, font, TfoRuntimeDiagnostics.gpuSummary(), 562, MUTED, false);
+
+        drawSection(graphics, font, "RUNTIME / MEMORY", 590);
+        drawContentText(graphics, font, TfoRuntimeDiagnostics.runtimeSummary(), 610, WHITE, false);
+        drawContentText(graphics, font, TfoRuntimeDiagnostics.gcSummary(), 626, MUTED, false);
     }
 
     @Override
@@ -346,7 +354,7 @@ public final class TfoConfigScreen extends Screen {
             // on Android/launchers cannot miss it due to scaled coordinates.
             if (selectedTab == 1 && x >= mainLeft() - 4 && x <= left + panelWidth() + 4
                     && y >= footerTop - 6 && y <= top + panelHeight()) {
-                Minecraft.getInstance().keyboardHandler.setClipboard(TfoDiagnostics.createClipboardReport());
+                copyReportToClipboard(TfoDiagnostics.createClipboardReport());
                 draggingContent = false;
                 return true;
             }
@@ -358,6 +366,30 @@ public final class TfoConfigScreen extends Screen {
             }
         }
         return super.mouseClicked(event, doubleClick);
+    }
+
+
+    private void copyReportToClipboard(String report) {
+        boolean copied = false;
+        // Mojo/Android may not expose GLFW's desktop clipboard bridge reliably.
+        try {
+            Class<?> activityThread = Class.forName("android.app.ActivityThread");
+            Object application = activityThread.getMethod("currentApplication").invoke(null);
+            if (application != null) {
+                Object manager = application.getClass().getMethod("getSystemService", String.class)
+                        .invoke(application, "clipboard");
+                Class<?> clipData = Class.forName("android.content.ClipData");
+                Object clip = clipData.getMethod("newPlainText", CharSequence.class, CharSequence.class)
+                        .invoke(null, "TFO Diagnostics", report);
+                manager.getClass().getMethod("setPrimaryClip", clipData).invoke(manager, clip);
+                copied = true;
+            }
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            // Fall back to Minecraft's platform clipboard on desktop/other runtimes.
+        }
+        if (!copied) {
+            Minecraft.getInstance().keyboardHandler.setClipboard(report);
+        }
     }
 
     @Override
