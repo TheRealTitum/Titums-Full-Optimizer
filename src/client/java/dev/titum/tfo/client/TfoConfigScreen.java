@@ -9,8 +9,8 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 public final class TfoConfigScreen extends Screen {
-    private static final int PANEL_WIDTH = 300;
-    private static final int PANEL_HEIGHT = 190;
+    private static final int PANEL_WIDTH = 350;
+    private static final int PANEL_HEIGHT = 300;
 
     public TfoConfigScreen() {
         super(Component.literal("Titum's Full Optimizer"));
@@ -39,24 +39,50 @@ public final class TfoConfigScreen extends Screen {
         graphics.text(font, "TITUM'S FULL OPTIMIZER", left + 14, top + 14, 0xFFFFFFFF, true);
         graphics.text(font, "Minecraft 26.3 · Fabric", left + 14, top + 30, 0xFF9AA7B7, true);
 
-        graphics.text(font, "DIAGNOSTICS", left + 14, top + 58, 0xFF55B7FF, true);
-        String toggle = "Client tick timing: " + (TfoConfig.diagnosticsEnabled() ? "ON" : "OFF");
+        graphics.text(font, "DIAGNOSTICS", left + 14, top + 54, 0xFF55B7FF, true);
+        String toggle = "Diagnostics: " + (TfoConfig.diagnosticsEnabled() ? "ON" : "OFF");
         int toggleColor = TfoConfig.diagnosticsEnabled() ? 0xFF8FE3A0 : 0xFFFFC078;
-        graphics.fill(left + 12, top + 76, left + PANEL_WIDTH - 12, top + 100, 0xFF293342);
-        graphics.text(font, toggle, left + 20, top + 84, toggleColor, true);
-        graphics.text(font, "Tap this row to toggle and save.", left + 14, top + 108, 0xFF9AA7B7, false);
+        graphics.fill(left + 12, top + 70, left + PANEL_WIDTH - 12, top + 94, 0xFF293342);
+        graphics.text(font, toggle, left + 20, top + 78, toggleColor, true);
+        graphics.text(font, "Tap this row to toggle and save.", left + 14, top + 101, 0xFF9AA7B7, false);
 
         if (TfoConfig.diagnosticsEnabled()) {
-            graphics.text(font, String.format("Last: %.2f ms", TfoDiagnostics.lastTickMillis()),
-                    left + 14, top + 128, 0xFFFFFFFF, false);
-            graphics.text(font, String.format("Average: %.2f ms", TfoDiagnostics.averageTickMillis()),
-                    left + 14, top + 142, 0xFFFFFFFF, false);
-            graphics.text(font, String.format("Maximum: %.2f ms · Samples: %d",
+            graphics.text(font, String.format("Client tick: last %.2f ms | avg %.2f ms",
+                    TfoDiagnostics.lastTickMillis(), TfoDiagnostics.averageTickMillis()),
+                    left + 14, top + 119, 0xFFFFFFFF, false);
+            graphics.text(font, String.format("Client max: %.2f ms | samples: %d",
                     TfoDiagnostics.maxTickMillis(), TfoDiagnostics.sampleCount()),
-                    left + 14, top + 156, 0xFFFFFFFF, false);
+                    left + 14, top + 133, 0xFFFFFFFF, false);
         } else {
-            graphics.text(font, "Optimization modules: not implemented yet.",
-                    left + 14, top + 138, 0xFFFFC078, false);
+            graphics.text(font, "Enable diagnostics to collect metrics.", left + 14, top + 122,
+                    0xFFFFC078, false);
+        }
+
+        graphics.text(font, "INTEGRATED SERVER", left + 14, top + 158, 0xFF55B7FF, true);
+        if (TfoConfig.diagnosticsEnabled() && TfoDiagnostics.serverSampleCount() > 0) {
+            graphics.text(font, String.format("Server tick: last %.2f ms | avg %.2f ms",
+                    TfoDiagnostics.lastServerTickMillis(), TfoDiagnostics.averageServerTickMillis()),
+                    left + 14, top + 178, 0xFFFFFFFF, false);
+            graphics.text(font, String.format("Server max: %.2f ms | samples: %d",
+                    TfoDiagnostics.maxServerTickMillis(), TfoDiagnostics.serverSampleCount()),
+                    left + 14, top + 192, 0xFFFFFFFF, false);
+        } else {
+            graphics.text(font, TfoConfig.diagnosticsEnabled()
+                            ? "Waiting for integrated-server ticks..."
+                            : "Disabled",
+                    left + 14, top + 180, 0xFF9AA7B7, false);
+        }
+
+        graphics.text(font, "SODIUM CHUNK BUILDER", left + 14, top + 220, 0xFF55B7FF, true);
+        if (TfoConfig.diagnosticsEnabled()) {
+            graphics.text(font, TfoDiagnostics.sodiumBuilderSummary(),
+                    left + 14, top + 239, 0xFFFFFFFF, false);
+            graphics.text(font, TfoDiagnostics.sodiumTasksSummary(),
+                    left + 14, top + 253, 0xFFFFFFFF, false);
+            graphics.text(font, TfoDiagnostics.sodiumStatus(),
+                    left + 14, top + 267, 0xFF9AA7B7, false);
+        } else {
+            graphics.text(font, "Disabled", left + 14, top + 241, 0xFF9AA7B7, false);
         }
 
         graphics.text(font, "ESC — close", left + PANEL_WIDTH - 82, top + PANEL_HEIGHT - 18,
@@ -72,7 +98,7 @@ public final class TfoConfigScreen extends Screen {
             double y = event.y();
 
             if (x >= left + 12 && x <= left + PANEL_WIDTH - 12
-                    && y >= top + 76 && y <= top + 100) {
+                    && y >= top + 70 && y <= top + 94) {
                 TfoConfig.setDiagnosticsEnabled(!TfoConfig.diagnosticsEnabled());
                 if (!TfoConfig.diagnosticsEnabled()) {
                     TfoDiagnostics.reset();
