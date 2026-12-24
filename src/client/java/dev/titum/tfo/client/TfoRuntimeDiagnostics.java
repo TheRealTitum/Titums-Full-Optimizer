@@ -16,8 +16,11 @@ import java.util.concurrent.atomic.AtomicLongArray;
  * Collection is opt-in and does not modify game state.
  */
 public final class TfoRuntimeDiagnostics {
-    private static final ThreadLocal<Long> FRAME_STARTED_AT = ThreadLocal.withInitial(() -> 0L);
-    private static final Metric FRAME_TIME = new Metric();
+    private static volatile long previousFrameStartedAt;
+    private static volatile long fpsWindowStartedAt;
+    private static volatile int framesInWindow;
+    private static volatile double measuredFps;
+    private static final Metric FRAME_INTERVAL = new Metric();
 
     private static volatile long heapUsed;
     private static volatile long heapCommitted;
@@ -27,21 +30,41 @@ public final class TfoRuntimeDiagnostics {
     private static volatile long gcCollections = -1L;
     private static volatile long gcTimeMillis = -1L;
     private static volatile double gpuUtilization = Double.NaN;
-    private static volatile int fps;
     private static volatile String runtimeStatus = "Waiting for first sample";
 
     private TfoRuntimeDiagnostics() {}
 
+    /** Called at renderFrame HEAD; measures real intervals between presented-frame attempts. */
     public static void beginFrame() {
-        FRAME_STARTED_AT.set(TfoConfig.diagnosticsEnabled() ? System.nanoTime() : 0L);
+        if (!TfoConfig.diagnosticsEnabled()) {
+            previousFrameStartedAt = 0L;
+            fpsWindowStartedAt = 0L;
+            framesInWindow = 0;
+            return;
+        }
+        long now = System.nanoTime();
+        long previous = previousFrameStartedAt;
+        previousFrameStartedAt = now;
+        if (previous != 0L && now > previous) {
+            FRAME_INTERVAL.record(now - previous);
+            framesInWindow++;
+        }
+        if (fpsWindowStartedAt == 0L) {
+            fpsWindowStartedAt = now;
+            framesInWindow = 0;
+        } else {
+            long elapsed = now - fpsWindowStartedAt;
+            if (elapsed >= 1_000_000_000L) {
+                measuredFps = framesInWindow * 1_000_000_000.0 / elapsed;
+                fpsWindowStartedAt = now;
+                framesInWindow = 0;
+            }
+        }
     }
 
     public static void endFrame() {
-        long startedAt = FRAME_STARTED_AT.get();
-        FRAME_STARTED_AT.remove();
-        if (startedAt != 0L && TfoConfig.diagnosticsEnabled()) {
-            FRAME_TIME.record(System.nanoTime() - startedAt);
-        }
+        // Intentionally empty: FPS is based on frame-to-frame intervals, not
+        // the execution time of Minecraft.renderFrame().
     }
 
     /** Called once per second from the client tick, never once per frame. */
@@ -80,7 +103,6 @@ public final class TfoRuntimeDiagnostics {
 
         try {
             Minecraft minecraft = Minecraft.getInstance();
-            fps = minecraft.getFps();
             try {
                 Method method = Minecraft.class.getMethod("getGpuUtilization");
                 Object value = method.invoke(minecraft);
@@ -98,7 +120,7 @@ public final class TfoRuntimeDiagnostics {
     }
 
     public static String frameSummary() {
-        return "Frame time: " + FRAME_TIME.summary();
+        return String.format(Locale.ROOT, "Frame interval: %s", FRAME_INTERVAL.summary());
     }
 
     public static String runtimeSummary() {
@@ -115,7 +137,7 @@ public final class TfoRuntimeDiagnostics {
 
     public static String gpuSummary() {
         if (!Double.isFinite(gpuUtilization)) return "GPU utilization: unavailable on this runtime/backend";
-        return String.format(Locale.ROOT, "FPS %d | GPU utilization %.1f%%", fps, gpuUtilization * 100.0);
+        return String.format(Locale.ROOT, "Measured FPS %.1f | GPU utilization %.1f%%", measuredFps, gpuUtilization * 100.0);
     }
 
     public static void appendReport(StringBuilder report) {
@@ -136,8 +158,11 @@ public final class TfoRuntimeDiagnostics {
     }
 
     public static void reset() {
-        FRAME_TIME.reset();
-        FRAME_STARTED_AT.remove();
+        FRAME_INTERVAL.reset();
+        previousFrameStartedAt = 0L;
+        fpsWindowStartedAt = 0L;
+        framesInWindow = 0;
+        measuredFps = 0.0;
         heapUsed = 0L;
         heapCommitted = 0L;
         heapMaximum = 0L;
@@ -145,7 +170,6 @@ public final class TfoRuntimeDiagnostics {
         gcCollections = -1L;
         gcTimeMillis = -1L;
         gpuUtilization = Double.NaN;
-        fps = 0;
         runtimeStatus = "Diagnostics reset; waiting for next sample";
     }
 
