@@ -6,6 +6,7 @@ import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -16,6 +17,18 @@ public final class TfoDiagnostics {
     private static final Pattern TASKS_PATTERN = Pattern.compile(
             "N0=(\\d+)\\s*\\|\\s*N1=(\\d+)\\s*\\|\\s*Def=(\\d+),\\s*Recv=(\\d+)"
     );
+
+    private static final Metric WORLDGEN_TERRAIN_FILL = new Metric();
+    private static final Metric SODIUM_PREPARE = new Metric();
+    private static final Metric SODIUM_SLICE_COPY = new Metric();
+    private static final Metric SODIUM_MESH = new Metric();
+    private static final Metric SODIUM_RESULT_PROCESSING = new Metric();
+
+    private static final ThreadLocal<Long> WORLDGEN_START = ThreadLocal.withInitial(() -> 0L);
+    private static final ThreadLocal<Long> SODIUM_PREPARE_START = ThreadLocal.withInitial(() -> 0L);
+    private static final ThreadLocal<Long> SODIUM_SLICE_COPY_START = ThreadLocal.withInitial(() -> 0L);
+    private static final ThreadLocal<Long> SODIUM_MESH_START = ThreadLocal.withInitial(() -> 0L);
+    private static final ThreadLocal<Long> SODIUM_RESULT_START = ThreadLocal.withInitial(() -> 0L);
 
     private static long tickStartedAt;
     private static volatile long lastTickNanos;
@@ -61,11 +74,7 @@ public final class TfoDiagnostics {
     }
 
     public static void beginServerTick() {
-        if (TfoConfig.diagnosticsEnabled()) {
-            serverTickStartedAt = System.nanoTime();
-        } else {
-            serverTickStartedAt = 0L;
-        }
+        serverTickStartedAt = TfoConfig.diagnosticsEnabled() ? System.nanoTime() : 0L;
     }
 
     public static void endServerTick() {
@@ -79,6 +88,65 @@ public final class TfoDiagnostics {
         maxServerTickNanos = Math.max(maxServerTickNanos, elapsed);
         serverSampleCount++;
         averageServerTickNanos += (elapsed - averageServerTickNanos) / serverSampleCount;
+    }
+
+    // The following pairs are called by optional, read-only mixins.
+    // Each timer is thread-local because Sodium and world generation run on different worker threads.
+    public static void beginWorldgenTerrainFill() {
+        beginTimer(WORLDGEN_START);
+    }
+
+    public static void endWorldgenTerrainFill() {
+        endTimer(WORLDGEN_START, WORLDGEN_TERRAIN_FILL);
+    }
+
+    public static void beginSodiumPrepare() {
+        beginTimer(SODIUM_PREPARE_START);
+    }
+
+    public static void endSodiumPrepare() {
+        endTimer(SODIUM_PREPARE_START, SODIUM_PREPARE);
+    }
+
+    public static void beginSodiumSliceCopy() {
+        beginTimer(SODIUM_SLICE_COPY_START);
+    }
+
+    public static void endSodiumSliceCopy() {
+        endTimer(SODIUM_SLICE_COPY_START, SODIUM_SLICE_COPY);
+    }
+
+    public static void beginSodiumMesh() {
+        beginTimer(SODIUM_MESH_START);
+    }
+
+    public static void endSodiumMesh() {
+        endTimer(SODIUM_MESH_START, SODIUM_MESH);
+    }
+
+    public static void beginSodiumResultProcessing() {
+        beginTimer(SODIUM_RESULT_START);
+    }
+
+    public static void endSodiumResultProcessing() {
+        endTimer(SODIUM_RESULT_START, SODIUM_RESULT_PROCESSING);
+    }
+
+    private static void beginTimer(ThreadLocal<Long> timer) {
+        if (TfoConfig.diagnosticsEnabled()) {
+            timer.set(System.nanoTime());
+        } else {
+            timer.set(0L);
+        }
+    }
+
+    private static void endTimer(ThreadLocal<Long> timer, Metric metric) {
+        long startedAt = timer.get();
+        timer.remove();
+
+        if (startedAt != 0L && TfoConfig.diagnosticsEnabled()) {
+            metric.record(System.nanoTime() - startedAt);
+        }
     }
 
     private static void refreshSodiumSnapshot() {
@@ -204,8 +272,28 @@ public final class TfoDiagnostics {
         return sodiumStatus;
     }
 
+    public static String worldgenTerrainSummary() {
+        return "Terrain fill: " + WORLDGEN_TERRAIN_FILL.summary();
+    }
+
+    public static String sodiumPrepareSummary() {
+        return "Sodium prepare: " + SODIUM_PREPARE.summary();
+    }
+
+    public static String sodiumSliceCopySummary() {
+        return "Slice copy: " + SODIUM_SLICE_COPY.summary();
+    }
+
+    public static String sodiumMeshSummary() {
+        return "Mesh build: " + SODIUM_MESH.summary();
+    }
+
+    public static String sodiumResultProcessingSummary() {
+        return "Result processing: " + SODIUM_RESULT_PROCESSING.summary();
+    }
+
     public static String createClipboardReport() {
-        StringBuilder report = new StringBuilder(512);
+        StringBuilder report = new StringBuilder(1024);
         report.append("Titum's Full Optimizer - Diagnostics\n");
         report.append("Captured: ").append(Instant.now()).append('\n');
         report.append("Diagnostics enabled: ").append(TfoConfig.diagnosticsEnabled()).append("\n\n");
@@ -223,6 +311,13 @@ public final class TfoDiagnostics {
         report.append(sodiumTasksSummary.isBlank() ? "No task metrics available" : sodiumTasksSummary).append('\n');
         report.append("\n[Sodium Status]\n");
         report.append(sodiumStatus).append('\n');
+
+        report.append("\n[Detailed Phase Timings]\n");
+        report.append(worldgenTerrainSummary()).append('\n');
+        report.append(sodiumPrepareSummary()).append('\n');
+        report.append(sodiumSliceCopySummary()).append('\n');
+        report.append(sodiumMeshSummary()).append('\n');
+        report.append(sodiumResultProcessingSummary()).append('\n');
         return report.toString();
     }
 
@@ -254,5 +349,49 @@ public final class TfoDiagnostics {
         sodiumBuilderSummary = "Diagnostics disabled";
         sodiumTasksSummary = "";
         sodiumStatus = "Enable diagnostics to collect metrics";
+
+        WORLDGEN_TERRAIN_FILL.reset();
+        SODIUM_PREPARE.reset();
+        SODIUM_SLICE_COPY.reset();
+        SODIUM_MESH.reset();
+        SODIUM_RESULT_PROCESSING.reset();
+
+        WORLDGEN_START.remove();
+        SODIUM_PREPARE_START.remove();
+        SODIUM_SLICE_COPY_START.remove();
+        SODIUM_MESH_START.remove();
+        SODIUM_RESULT_START.remove();
+    }
+
+    private static final class Metric {
+        private final AtomicLong samples = new AtomicLong();
+        private final AtomicLong totalNanos = new AtomicLong();
+        private final AtomicLong maxNanos = new AtomicLong();
+
+        private void record(long nanos) {
+            if (nanos < 0L) {
+                return;
+            }
+            this.samples.incrementAndGet();
+            this.totalNanos.addAndGet(nanos);
+            this.maxNanos.accumulateAndGet(nanos, Math::max);
+        }
+
+        private String summary() {
+            long count = this.samples.get();
+            if (count == 0L) {
+                return "no samples";
+            }
+            double averageMillis = this.totalNanos.get() / (double) count / 1_000_000.0;
+            double maxMillis = this.maxNanos.get() / 1_000_000.0;
+            return String.format(Locale.ROOT, "avg %.2f / max %.2f ms / n=%d",
+                    averageMillis, maxMillis, count);
+        }
+
+        private void reset() {
+            this.samples.set(0L);
+            this.totalNanos.set(0L);
+            this.maxNanos.set(0L);
+        }
     }
 }

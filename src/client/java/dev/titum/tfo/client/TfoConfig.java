@@ -15,7 +15,7 @@ public final class TfoConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("tfo.json");
 
-    private static boolean diagnosticsEnabled;
+    private static volatile boolean diagnosticsEnabled;
 
     private TfoConfig() {}
 

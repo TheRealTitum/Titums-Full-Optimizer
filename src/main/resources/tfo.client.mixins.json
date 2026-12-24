@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.titum.tfo.mixin.client",
+  "client": [
+    "NoiseBasedChunkGeneratorMixin",
+    "LevelSliceMixin",
+    "ChunkBuilderMeshingTaskMixin",
+    "RenderSectionManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

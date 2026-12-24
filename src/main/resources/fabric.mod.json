@@ -13,6 +13,9 @@
     "main": ["dev.titum.tfo.TfoMod"],
     "client": ["dev.titum.tfo.client.TfoClient"]
   },
+  "mixins": [
+    "tfo.client.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "~26.3",

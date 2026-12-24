@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 
 public final class TfoConfigScreen extends Screen {
     private static final int PANEL_WIDTH = 350;
-    private static final int PANEL_HEIGHT = 326;
+    private static final int PANEL_HEIGHT = 438;
 
     public TfoConfigScreen() {
         super(Component.literal("Titum's Full Optimizer"));
@@ -85,9 +85,26 @@ public final class TfoConfigScreen extends Screen {
             graphics.text(font, "Disabled", left + 14, top + 241, 0xFF9AA7B7, false);
         }
 
-        graphics.fill(left + 12, top + 286, left + PANEL_WIDTH - 12, top + 310, 0xFF293D50);
-        graphics.fill(left + 12, top + 286, left + 14, top + 310, 0xFF55B7FF);
-        graphics.text(font, "COPY ALL DIAGNOSTIC DATA", left + 22, top + 294, 0xFFFFFFFF, true);
+        graphics.text(font, "DETAILED PHASE TIMINGS (AVG / MAX)", left + 14, top + 292,
+                0xFF55B7FF, true);
+        if (TfoConfig.diagnosticsEnabled()) {
+            graphics.text(font, TfoDiagnostics.worldgenTerrainSummary(), left + 14, top + 312,
+                    0xFFFFFFFF, false);
+            graphics.text(font, TfoDiagnostics.sodiumPrepareSummary(), left + 14, top + 328,
+                    0xFFFFFFFF, false);
+            graphics.text(font, TfoDiagnostics.sodiumSliceCopySummary(), left + 14, top + 344,
+                    0xFFFFFFFF, false);
+            graphics.text(font, TfoDiagnostics.sodiumMeshSummary(), left + 14, top + 360,
+                    0xFFFFFFFF, false);
+            graphics.text(font, TfoDiagnostics.sodiumResultProcessingSummary(), left + 14, top + 376,
+                    0xFFFFFFFF, false);
+        } else {
+            graphics.text(font, "Disabled", left + 14, top + 314, 0xFF9AA7B7, false);
+        }
+
+        graphics.fill(left + 12, top + 398, left + PANEL_WIDTH - 12, top + 422, 0xFF293D50);
+        graphics.fill(left + 12, top + 398, left + 14, top + 422, 0xFF55B7FF);
+        graphics.text(font, "COPY ALL DIAGNOSTIC DATA", left + 22, top + 406, 0xFFFFFFFF, true);
 
         graphics.text(font, "ESC — close", left + PANEL_WIDTH - 82, top + PANEL_HEIGHT - 12,
                 0xFF9AA7B7, false);
@@ -111,7 +128,7 @@ public final class TfoConfigScreen extends Screen {
             }
 
             if (x >= left + 12 && x <= left + PANEL_WIDTH - 12
-                    && y >= top + 286 && y <= top + 310) {
+                    && y >= top + 398 && y <= top + 422) {
                 Minecraft.getInstance().keyboardHandler.setClipboard(TfoDiagnostics.createClipboardReport());
                 return true;
             }
