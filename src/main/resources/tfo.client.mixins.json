@@ -4,10 +4,12 @@
   "package": "dev.titum.tfo.mixin.client",
   "client": [
     "NoiseBasedChunkGeneratorMixin",
+    "TerrainSectionCacheMixin",
     "DensitySamplerBoundMixin",
     "LevelSliceMixin",
     "ChunkBuilderMeshingTaskMixin",
-    "RenderSectionManagerMixin"
+    "RenderSectionManagerMixin",
+    "MinecraftRenderFrameMixin"
   ],
   "injectors": {
     "defaultRequire": 0

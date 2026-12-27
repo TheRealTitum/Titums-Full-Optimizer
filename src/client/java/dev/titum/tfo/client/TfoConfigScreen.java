@@ -12,7 +12,7 @@ public final class TfoConfigScreen extends Screen {
     private static final int SIDEBAR_WIDTH = 112;
     private static final int PREFERRED_PANEL_HEIGHT = 430;
     private static final int FOOTER_HEIGHT = 36;
-    private static final int DIAGNOSTICS_CONTENT_HEIGHT = 520;
+    private static final int DIAGNOSTICS_CONTENT_HEIGHT = 230;
 
     private static final int GOLD = 0xFFE0B45B;
     private static final int GOLD_BRIGHT = 0xFFFFD783;
@@ -111,6 +111,17 @@ public final class TfoConfigScreen extends Screen {
         }
     }
 
+    private void drawFeatureCard(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font,
+                                 int x, int y, int w, int h) {
+        graphics.fill(x, y, x + w, y + h, CARD);
+        graphics.fill(x, y, x + 2, y + h, GOLD);
+        graphics.text(font, "TFO STATUS", x + 12, y + 9, GOLD_BRIGHT, true);
+        graphics.text(font, "Diagnostic and optimization framework", x + 12, y + 25, WHITE, false);
+        graphics.text(font, "SECTION CACHE: " + (TfoConfig.terrainSectionCacheEnabled() ? "ON" : "OFF"),
+                x + 12, y + 41, GOLD_BRIGHT, true);
+        graphics.text(font, "Tap this card to toggle the safe lookup cache.", x + 12, y + 55, MUTED, false);
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float deltaTicks) {
         int left = left();
@@ -189,12 +200,9 @@ public final class TfoConfigScreen extends Screen {
         int cardWidth = Math.max(90, (mainWidth - 44) / 2);
         int gap = 12;
 
-        drawCard(graphics, font, x, y, mainWidth - 32, 64,
-                "TFO STATUS",
-                "Diagnostic and optimization framework",
-                "This build collects measurements; no world rules are changed.");
+        drawFeatureCard(graphics, font, x, y, mainWidth - 32, 74);
 
-        y += 78;
+        y += 88;
         drawCard(graphics, font, x, y, cardWidth, 62,
                 "CLIENT TICK",
                 String.format("AVG %.2f ms", TfoDiagnostics.averageTickMillis()),
@@ -224,62 +232,30 @@ public final class TfoConfigScreen extends Screen {
         int right = left() + panelWidth() - 12;
         int toggleY = contentY(70);
 
-        if (toggleY + 26 >= viewportTop() && toggleY <= viewportBottom()) {
-            graphics.fill(x, toggleY, right, toggleY + 26, CARD);
-            graphics.fill(x, toggleY, x + 2, toggleY + 26, GOLD);
-            String state = TfoConfig.diagnosticsEnabled() ? "ENABLED" : "DISABLED";
-            graphics.text(font, "DIAGNOSTICS COLLECTION", x + 10, toggleY + 8, WHITE, true);
-            graphics.text(font, state, right - font.width(state) - 10, toggleY + 8,
-                    TfoConfig.diagnosticsEnabled() ? GOLD_BRIGHT : MUTED, true);
-        }
+        graphics.fill(x, toggleY, right, toggleY + 26, CARD);
+        graphics.fill(x, toggleY, x + 2, toggleY + 26, GOLD);
+        String state = TfoConfig.diagnosticsEnabled() ? "ENABLED" : "DISABLED";
+        graphics.text(font, "DIAGNOSTICS COLLECTION", x + 10, toggleY + 8, WHITE, true);
+        graphics.text(font, state, right - font.width(state) - 10, toggleY + 8,
+                TfoConfig.diagnosticsEnabled() ? GOLD_BRIGHT : MUTED, true);
 
         if (!TfoConfig.diagnosticsEnabled()) {
-            drawContentText(graphics, font, "Enable diagnostics to collect new measurements.", 108, MUTED, false);
+            drawContentText(graphics, font, "Enable diagnostics when you need to check performance.", 112, MUTED, false);
             return;
         }
 
-        drawSection(graphics, font, "CLIENT TICK", 112);
+        drawSection(graphics, font, "CURRENT PERFORMANCE  /  15-SECOND AVERAGE", 112);
         drawContentText(graphics, font,
-                String.format("Last %.2f ms   AVG %.2f ms", TfoDiagnostics.lastTickMillis(),
-                        TfoDiagnostics.averageTickMillis()), 132, WHITE, false);
+                String.format("Client tick: %.2f ms", TfoDiagnostics.averageTickMillis()), 134, WHITE, false);
         drawContentText(graphics, font,
-                String.format("MAX %.2f ms   Samples %d", TfoDiagnostics.maxTickMillis(),
-                        TfoDiagnostics.sampleCount()), 146, MUTED, false);
+                String.format("Integrated server tick: %.2f ms", TfoDiagnostics.averageServerTickMillis()), 150, WHITE, false);
+        drawContentText(graphics, font, TfoRuntimeDiagnostics.gpuSummary(), 166, MUTED, false);
 
-        drawSection(graphics, font, "INTEGRATED SERVER", 174);
-        if (TfoDiagnostics.serverSampleCount() > 0) {
-            drawContentText(graphics, font,
-                    String.format("Last %.2f ms   AVG %.2f ms", TfoDiagnostics.lastServerTickMillis(),
-                            TfoDiagnostics.averageServerTickMillis()), 194, WHITE, false);
-            drawContentText(graphics, font,
-                    String.format("MAX %.2f ms   Samples %d", TfoDiagnostics.maxServerTickMillis(),
-                            TfoDiagnostics.serverSampleCount()), 208, MUTED, false);
-        } else {
-            drawContentText(graphics, font, "No new samples yet.", 194, MUTED, false);
-        }
-
-        drawSection(graphics, font, "SODIUM CHUNK BUILDER", 236);
-        drawContentText(graphics, font, TfoDiagnostics.sodiumBuilderSummary(), 256, WHITE, false);
+        drawSection(graphics, font, "WORLD GENERATION", 196);
         drawContentText(graphics, font,
-                TfoDiagnostics.sodiumTasksSummary().isBlank() ? "Task queue: no data" : TfoDiagnostics.sodiumTasksSummary(),
-                270, MUTED, false);
-        drawContentText(graphics, font, TfoDiagnostics.sodiumStatus(), 284, MUTED, false);
-
-        drawSection(graphics, font, "WORLD GENERATION", 312);
+                "Active terrain tasks: " + TfoDiagnostics.activeTerrainFills(), 218, WHITE, false);
         drawContentText(graphics, font,
-                "Active " + TfoDiagnostics.activeTerrainFills() + "   |   Peak concurrent "
-                        + TfoDiagnostics.peakActiveTerrainFills(), 332, WHITE, false);
-        drawContentText(graphics, font, TfoDiagnostics.worldgenTerrainSummary(), 348, WHITE, false);
-        drawContentText(graphics, font, TfoDiagnostics.worldgenDensitySummary(), 364, MUTED, false);
-        drawContentText(graphics, font, TfoDiagnostics.worldgenPlacementSummary(), 380, MUTED, false);
-
-        drawSection(graphics, font, "SODIUM PHASE TIMINGS", 410);
-        drawContentText(graphics, font, TfoDiagnostics.sodiumPrepareSummary(), 430, WHITE, false);
-        drawContentText(graphics, font, TfoDiagnostics.sodiumSliceCopySummary(), 446, MUTED, false);
-        drawContentText(graphics, font, TfoDiagnostics.sodiumMeshSummary(), 462, WHITE, false);
-        drawContentText(graphics, font, TfoDiagnostics.sodiumResultProcessingSummary(), 478, MUTED, false);
-        drawContentText(graphics, font, "Percentiles use 1 ms histogram buckets; no samples means no work was measured.",
-                500, MUTED, false);
+                "Server tick time is processing time, not network ping.", 234, MUTED, false);
     }
 
     @Override
@@ -334,6 +310,12 @@ public final class TfoConfigScreen extends Screen {
                 }
             }
 
+            if (selectedTab == 0 && x >= mainLeft() + 16 && x <= left + panelWidth() - 16
+                    && y >= top + 72 && y <= top + 146) {
+                TfoConfig.setTerrainSectionCacheEnabled(!TfoConfig.terrainSectionCacheEnabled());
+                return true;
+            }
+
             if (selectedTab == 1 && x >= mainLeft() + 12 && x <= left + panelWidth() - 12
                     && y >= contentY(70) && y <= contentY(96)
                     && y >= viewportTop() && y <= viewportBottom()) {
@@ -346,7 +328,7 @@ public final class TfoConfigScreen extends Screen {
             // on Android/launchers cannot miss it due to scaled coordinates.
             if (selectedTab == 1 && x >= mainLeft() - 4 && x <= left + panelWidth() + 4
                     && y >= footerTop - 6 && y <= top + panelHeight()) {
-                Minecraft.getInstance().keyboardHandler.setClipboard(TfoDiagnostics.createClipboardReport());
+                copyReportToClipboard(TfoDiagnostics.createClipboardReport());
                 draggingContent = false;
                 return true;
             }
@@ -358,6 +340,30 @@ public final class TfoConfigScreen extends Screen {
             }
         }
         return super.mouseClicked(event, doubleClick);
+    }
+
+
+    private void copyReportToClipboard(String report) {
+        boolean copied = false;
+        // Mojo/Android may not expose GLFW's desktop clipboard bridge reliably.
+        try {
+            Class<?> activityThread = Class.forName("android.app.ActivityThread");
+            Object application = activityThread.getMethod("currentApplication").invoke(null);
+            if (application != null) {
+                Object manager = application.getClass().getMethod("getSystemService", String.class)
+                        .invoke(application, "clipboard");
+                Class<?> clipData = Class.forName("android.content.ClipData");
+                Object clip = clipData.getMethod("newPlainText", CharSequence.class, CharSequence.class)
+                        .invoke(null, "TFO Diagnostics", report);
+                manager.getClass().getMethod("setPrimaryClip", clipData).invoke(manager, clip);
+                copied = true;
+            }
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            // Fall back to Minecraft's platform clipboard on desktop/other runtimes.
+        }
+        if (!copied) {
+            Minecraft.getInstance().keyboardHandler.setClipboard(report);
+        }
     }
 
     @Override
