@@ -42,13 +42,13 @@ public final class TfoDiagnostics {
     private static long tickStartedAt;
     private static volatile long lastTickNanos;
     private static volatile long maxTickNanos;
-    private static volatile double averageTickNanos;
+    private static final RollingAverage CLIENT_TICK_WINDOW = new RollingAverage();
     private static volatile long sampleCount;
 
     private static long serverTickStartedAt;
     private static volatile long lastServerTickNanos;
     private static volatile long maxServerTickNanos;
-    private static volatile double averageServerTickNanos;
+    private static final RollingAverage SERVER_TICK_WINDOW = new RollingAverage();
     private static volatile long serverSampleCount;
 
     private static int sodiumRefreshTicks;
@@ -70,7 +70,7 @@ public final class TfoDiagnostics {
         lastTickNanos = elapsed;
         maxTickNanos = Math.max(maxTickNanos, elapsed);
         sampleCount++;
-        averageTickNanos += (elapsed - averageTickNanos) / sampleCount;
+        CLIENT_TICK_WINDOW.record(elapsed);
         if (++sodiumRefreshTicks >= 20) {
             sodiumRefreshTicks = 0;
             refreshSodiumSnapshot();
@@ -89,7 +89,7 @@ public final class TfoDiagnostics {
         lastServerTickNanos = elapsed;
         maxServerTickNanos = Math.max(maxServerTickNanos, elapsed);
         serverSampleCount++;
-        averageServerTickNanos += (elapsed - averageServerTickNanos) / serverSampleCount;
+        SERVER_TICK_WINDOW.record(elapsed);
     }
 
     public static void beginWorldgenTerrainFill() {
@@ -226,11 +226,11 @@ public final class TfoDiagnostics {
     }
 
     public static double lastTickMillis() { return lastTickNanos / 1_000_000.0; }
-    public static double averageTickMillis() { return averageTickNanos / 1_000_000.0; }
+    public static double averageTickMillis() { return CLIENT_TICK_WINDOW.averageMillis(); }
     public static double maxTickMillis() { return maxTickNanos / 1_000_000.0; }
     public static long sampleCount() { return sampleCount; }
     public static double lastServerTickMillis() { return lastServerTickNanos / 1_000_000.0; }
-    public static double averageServerTickMillis() { return averageServerTickNanos / 1_000_000.0; }
+    public static double averageServerTickMillis() { return SERVER_TICK_WINDOW.averageMillis(); }
     public static double maxServerTickMillis() { return maxServerTickNanos / 1_000_000.0; }
     public static long serverSampleCount() { return serverSampleCount; }
     public static String sodiumBuilderSummary() { return sodiumBuilderSummary; }
@@ -291,12 +291,12 @@ public final class TfoDiagnostics {
         tickStartedAt = 0L;
         lastTickNanos = 0L;
         maxTickNanos = 0L;
-        averageTickNanos = 0.0;
+        CLIENT_TICK_WINDOW.reset();
         sampleCount = 0L;
         serverTickStartedAt = 0L;
         lastServerTickNanos = 0L;
         maxServerTickNanos = 0L;
-        averageServerTickNanos = 0.0;
+        SERVER_TICK_WINDOW.reset();
         serverSampleCount = 0L;
         sodiumRefreshTicks = 0;
         sodiumBuilderSummary = "Diagnostics disabled";
@@ -315,6 +315,39 @@ public final class TfoDiagnostics {
         SODIUM_SLICE_COPY_START.remove();
         SODIUM_MESH_START.remove();
         SODIUM_RESULT_START.remove();
+    }
+
+    /** Rolling average over the most recent 15 seconds, independent of enable duration. */
+    private static final class RollingAverage {
+        private static final long WINDOW_NANOS = 15_000_000_000L;
+        private final java.util.ArrayDeque<Sample> samples = new java.util.ArrayDeque<>();
+        private long totalNanos;
+
+        synchronized void record(long nanos) {
+            long now = System.nanoTime();
+            samples.addLast(new Sample(now, nanos));
+            totalNanos += nanos;
+            prune(now);
+        }
+
+        synchronized double averageMillis() {
+            prune(System.nanoTime());
+            return samples.isEmpty() ? 0.0 : totalNanos / (double) samples.size() / 1_000_000.0;
+        }
+
+        synchronized void reset() {
+            samples.clear();
+            totalNanos = 0L;
+        }
+
+        private void prune(long now) {
+            long cutoff = now - WINDOW_NANOS;
+            while (!samples.isEmpty() && samples.peekFirst().timestampNanos < cutoff) {
+                totalNanos -= samples.removeFirst().durationNanos;
+            }
+        }
+
+        private record Sample(long timestampNanos, long durationNanos) {}
     }
 
     private static final class Metric {
