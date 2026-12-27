@@ -111,6 +111,17 @@ public final class TfoConfigScreen extends Screen {
         }
     }
 
+    private void drawFeatureCard(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font,
+                                 int x, int y, int w, int h) {
+        graphics.fill(x, y, x + w, y + h, CARD);
+        graphics.fill(x, y, x + 2, y + h, GOLD);
+        graphics.text(font, "TFO STATUS", x + 12, y + 9, GOLD_BRIGHT, true);
+        graphics.text(font, "Diagnostic and optimization framework", x + 12, y + 25, WHITE, false);
+        graphics.text(font, "SECTION CACHE: " + (TfoConfig.terrainSectionCacheEnabled() ? "ON" : "OFF"),
+                x + 12, y + 41, GOLD_BRIGHT, true);
+        graphics.text(font, "Tap this card to toggle the safe lookup cache.", x + 12, y + 55, MUTED, false);
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float deltaTicks) {
         int left = left();
@@ -189,12 +200,9 @@ public final class TfoConfigScreen extends Screen {
         int cardWidth = Math.max(90, (mainWidth - 44) / 2);
         int gap = 12;
 
-        drawCard(graphics, font, x, y, mainWidth - 32, 64,
-                "TFO STATUS",
-                "Diagnostic and optimization framework",
-                "This build collects measurements; no world rules are changed.");
+        drawFeatureCard(graphics, font, x, y, mainWidth - 32, 74);
 
-        y += 78;
+        y += 88;
         drawCard(graphics, font, x, y, cardWidth, 62,
                 "CLIENT TICK",
                 String.format("AVG %.2f ms", TfoDiagnostics.averageTickMillis()),
@@ -340,6 +348,12 @@ public final class TfoConfigScreen extends Screen {
                     draggingContent = false;
                     return true;
                 }
+            }
+
+            if (selectedTab == 0 && x >= mainLeft() + 16 && x <= left + panelWidth() - 16
+                    && y >= top + 72 && y <= top + 146) {
+                TfoConfig.setTerrainSectionCacheEnabled(!TfoConfig.terrainSectionCacheEnabled());
+                return true;
             }
 
             if (selectedTab == 1 && x >= mainLeft() + 12 && x <= left + panelWidth() - 12
