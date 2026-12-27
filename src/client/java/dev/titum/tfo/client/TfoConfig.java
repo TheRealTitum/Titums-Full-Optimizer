@@ -16,6 +16,7 @@ public final class TfoConfig {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("tfo.json");
 
     private static volatile boolean diagnosticsEnabled;
+    private static volatile boolean terrainSectionCacheEnabled = true;
 
     private TfoConfig() {}
 
@@ -25,6 +26,15 @@ public final class TfoConfig {
 
     public static void setDiagnosticsEnabled(boolean enabled) {
         diagnosticsEnabled = enabled;
+        save();
+    }
+
+    public static boolean terrainSectionCacheEnabled() {
+        return terrainSectionCacheEnabled;
+    }
+
+    public static void setTerrainSectionCacheEnabled(boolean enabled) {
+        terrainSectionCacheEnabled = enabled;
         save();
     }
 
@@ -38,15 +48,19 @@ public final class TfoConfig {
             JsonObject root = JsonParser.parseString(Files.readString(FILE)).getAsJsonObject();
             diagnosticsEnabled = root.has("diagnosticsEnabled")
                     && root.get("diagnosticsEnabled").getAsBoolean();
+            terrainSectionCacheEnabled = !root.has("terrainSectionCacheEnabled")
+                    || root.get("terrainSectionCacheEnabled").getAsBoolean();
         } catch (Exception exception) {
             TfoMod.LOGGER.error("Could not load TFO configuration; using safe defaults.", exception);
             diagnosticsEnabled = false;
+            terrainSectionCacheEnabled = true;
         }
     }
 
     public static void save() {
         JsonObject root = new JsonObject();
         root.addProperty("diagnosticsEnabled", diagnosticsEnabled);
+        root.addProperty("terrainSectionCacheEnabled", terrainSectionCacheEnabled);
 
         try {
             Files.createDirectories(FILE.getParent());
