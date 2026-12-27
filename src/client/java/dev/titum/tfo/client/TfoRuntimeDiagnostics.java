@@ -66,22 +66,6 @@ public final class TfoRuntimeDiagnostics {
         }
     }
 
-    public static String frameSummary() {
-        return String.format(Locale.ROOT, "Frame interval: %s", FRAME_INTERVAL.summary());
-    }
-
-    public static String runtimeSummary() {
-        return String.format(Locale.ROOT,
-                "Heap used %.0f / committed %.0f / max %.0f MiB | threads %d | processors %d",
-                heapUsed / 1048576.0, heapCommitted / 1048576.0, heapMaximum / 1048576.0,
-                threadCount, processorCount);
-    }
-
-    public static String gcSummary() {
-        if (gcCollections < 0L || gcTimeMillis < 0L) return "GC counters unavailable";
-        return "GC collections since launch: " + gcCollections + " | cumulative GC time: " + gcTimeMillis + " ms";
-    }
-
     public static String gpuSummary() {
         if (!Double.isFinite(gpuUtilization)) {
             return String.format(Locale.ROOT, "Measured FPS %.1f | GPU utilization unavailable", measuredFps);
