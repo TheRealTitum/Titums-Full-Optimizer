@@ -248,43 +248,18 @@ public final class TfoDiagnostics {
     public static String sodiumResultProcessingSummary() { return "Result processing: " + SODIUM_RESULT_PROCESSING.summary(); }
 
     public static String createClipboardReport() {
-        StringBuilder report = new StringBuilder(1800);
-        report.append("Titum's Full Optimizer - Diagnostics\n");
-        report.append("Captured: ").append(Instant.now()).append('\n');
-        report.append("Diagnostics enabled: ").append(TfoConfig.diagnosticsEnabled()).append("\n\n");
-        report.append("[Client Tick]\n");
-        appendTickMetrics(report, lastTickMillis(), averageTickMillis(), maxTickMillis(), sampleCount);
-        report.append("\n[Integrated Server Tick]\n");
-        appendTickMetrics(report, lastServerTickMillis(), averageServerTickMillis(),
-                maxServerTickMillis(), serverSampleCount);
-        report.append("\n[Sodium Chunk Builder]\n").append(sodiumBuilderSummary).append('\n');
-        report.append("\n[Sodium Tasks]\n")
-                .append(sodiumTasksSummary.isBlank() ? "No task metrics available" : sodiumTasksSummary).append('\n');
-        report.append("\n[Sodium Status]\n").append(sodiumStatus).append('\n');
-        report.append("\n[World Generation]\n");
-        report.append("Active terrain fills: ").append(activeTerrainFills())
-                .append(" | peak concurrent: ").append(peakActiveTerrainFills()).append('\n');
-        report.append(worldgenTerrainSummary()).append('\n');
-        report.append(worldgenDensitySummary()).append('\n');
-        report.append(worldgenPlacementSummary()).append('\n');
-        report.append("\n[Sodium Phase Timings]\n");
-        report.append(sodiumPrepareSummary()).append('\n');
-        report.append(sodiumSliceCopySummary()).append('\n');
-        report.append(sodiumMeshSummary()).append('\n');
-        report.append(sodiumResultProcessingSummary()).append('\n');
-        TfoRuntimeDiagnostics.appendReport(report);
+        StringBuilder report = new StringBuilder(512);
+        report.append("Titum's Full Optimizer - Quick Diagnostics\\n");
+        report.append("Captured: ").append(Instant.now()).append('\\n');
+        report.append("Averages cover the latest 15 seconds.\\n\\n");
+        report.append("Client tick average: ")
+                .append(String.format(Locale.ROOT, "%.2f ms", averageTickMillis())).append('\\n');
+        report.append("Integrated server tick average: ")
+                .append(String.format(Locale.ROOT, "%.2f ms", averageServerTickMillis())).append('\\n');
+        report.append("Active terrain-generation tasks: ").append(activeTerrainFills()).append('\\n');
+        report.append(TfoRuntimeDiagnostics.gpuSummary()).append('\\n');
+        report.append("Note: integrated-server tick time is processing time, not network ping.\\n");
         return report.toString();
-    }
-
-    private static void appendTickMetrics(StringBuilder report, double last, double average,
-                                          double max, long samples) {
-        if (samples == 0L) {
-            report.append("No new samples\n");
-            return;
-        }
-        report.append(String.format(Locale.ROOT,
-                "Last: %.2f ms\nAverage: %.2f ms\nMax: %.2f ms\nSamples: %d\n",
-                last, average, max, samples));
     }
 
     public static void reset() {
